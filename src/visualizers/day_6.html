@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AoC 2026 Day 6 — 2D Lattice & Graph Visualizer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #090d16;
+      color: #e2e8f0;
+      overflow: hidden;
+      user-select: none;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col bg-slate-950 text-slate-100">
+
+  <!-- Top Toolbar -->
+  <header class="h-14 border-b border-slate-800/90 bg-slate-900/95 backdrop-blur px-3 sm:px-4 flex items-center justify-between gap-2 z-20 shrink-0">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-mono font-bold text-sm shrink-0">
+        #6
+      </div>
+      <div class="truncate">
+        <h1 class="text-sm font-semibold tracking-tight text-slate-100 truncate">AoC 2026 Day 6 — Lattice & Graph Explorer</h1>
+        <p id="graphSummaryBadge" class="text-[11px] font-mono text-slate-400 truncate">Initializing...</p>
+      </div>
+    </div>
+
+    <!-- Search & Quick Jump -->
+    <div class="flex items-center gap-2">
+      <div class="relative hidden sm:block">
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Find node ID (press /)"
+          class="w-44 md:w-56 bg-slate-950/90 border border-slate-700/80 focus:border-emerald-500 focus:outline-none rounded-lg px-3 py-1.5 text-xs font-mono text-slate-100 placeholder-slate-500 transition"
+        />
+        <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-500 border border-slate-700 rounded px-1">/</span>
+      </div>
+
+      <!-- Quick Landmark Chips -->
+      <div class="hidden lg:flex items-center gap-1 bg-slate-950/70 p-1 rounded-lg border border-slate-800">
+        <span class="text-[10px] uppercase tracking-wider text-slate-500 px-1.5 font-semibold">Jump:</span>
+        <button onclick="jumpToNode(1)" class="px-2 py-0.5 text-xs font-mono rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/30 transition">1</button>
+        <button onclick="jumpToNode(2)" class="px-2 py-0.5 text-xs font-mono rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/30 transition">2</button>
+        <button onclick="jumpToNode(3)" class="px-2 py-0.5 text-xs font-mono rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border border-amber-500/30 transition">3</button>
+        <button onclick="jumpToNode(2026)" class="px-2 py-0.5 text-xs font-mono rounded bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 border border-rose-500/30 transition font-semibold">2026</button>
+      </div>
+
+      <!-- Layout Toggle -->
+      <div class="flex items-center bg-slate-950/80 p-0.5 rounded-lg border border-slate-800 text-xs">
+        <button id="btnGridLayout" onclick="setLayoutMode('grid')" class="px-2.5 py-1 rounded-md font-medium transition bg-emerald-600 text-white">
+          2D Grid
+        </button>
+        <button id="btnForceLayout" onclick="setLayoutMode('force')" class="px-2.5 py-1 rounded-md font-medium transition text-slate-400 hover:text-slate-200">
+          Force
+        </button>
+      </div>
+
+      <!-- Labels Toggle -->
+      <button id="btnToggleLabels" onclick="toggleLabelsMode()" title="Cycle Label Visibility (L)" class="px-2.5 py-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 hover:bg-slate-800 text-xs font-medium text-slate-200 transition">
+        Labels: <span id="labelModeText" class="font-mono text-emerald-400">Auto</span>
+      </button>
+
+      <!-- Load Input Modal Trigger -->
+      <button onclick="openInputModal()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm shadow-indigo-950 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+        <span>Paste / Load Input</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex min-h-0 relative">
+
+    <!-- Canvas Viewport -->
+    <main id="canvasContainer" class="flex-1 relative min-w-0 bg-slate-950">
+      <canvas id="graphCanvas"></canvas>
+
+      <!-- Floating Legend (Top Left) -->
+      <div class="absolute top-3 left-3 bg-slate-900/90 backdrop-blur border border-slate-800/90 rounded-xl p-3 text-xs space-y-2 pointer-events-none shadow-lg">
+        <div class="font-semibold text-slate-300 text-[11px] uppercase tracking-wider">Node Legend</div>
+        <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
+          <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-rose-500/30"></span><span>Target (2026)</span></div>
+          <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-400/30"></span><span>Anchors (1, 2, 3)</span></div>
+          <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span><span>Corner (deg 2)</span></div>
+          <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-indigo-400"></span><span>Border (deg 3)</span></div>
+          <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span><span>Interior (deg 4)</span></div>
+          <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span><span>Selected / Path</span></div>
+        </div>
+      </div>
+
+      <!-- Floating Zoom & Camera Controls (Bottom Left) -->
+      <div class="absolute bottom-4 left-4 flex items-center gap-1.5 bg-slate-900/90 backdrop-blur border border-slate-800 rounded-xl p-1.5 shadow-lg">
+        <button onclick="zoomBy(1.25)" title="Zoom In (+)" class="w-8 h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-200 font-mono text-base transition">+</button>
+        <button onclick="zoomBy(0.8)" title="Zoom Out (-)" class="w-8 h-8 rounded-lg hover:bg-slate-800 flex items-center justify-center text-slate-200 font-mono text-base transition">−</button>
+        <div class="w-px h-5 bg-slate-800 mx-0.5"></div>
+        <button onclick="fitToScreen()" title="Fit to Screen (R)" class="px-2.5 h-8 rounded-lg hover:bg-slate-800 text-xs font-medium text-slate-300 transition">Fit (R)</button>
+        <button onclick="flipGrid('x')" title="Mirror Horizontal" class="px-2 h-8 rounded-lg hover:bg-slate-800 text-xs font-mono text-slate-400 hover:text-slate-200 transition">Flip X</button>
+        <button onclick="flipGrid('y')" title="Mirror Vertical" class="px-2 h-8 rounded-lg hover:bg-slate-800 text-xs font-mono text-slate-400 hover:text-slate-200 transition">Flip Y</button>
+        <button onclick="rotateGridCW()" title="Rotate 90° Clockwise" class="px-2 h-8 rounded-lg hover:bg-slate-800 text-xs font-mono text-slate-400 hover:text-slate-200 transition">Rot 90°</button>
+      </div>
+
+      <!-- Hover Tooltip -->
+      <div id="hoverTooltip" class="hidden fixed z-30 pointer-events-none bg-slate-900/95 border border-slate-700 rounded-lg px-3 py-2 text-xs shadow-xl backdrop-blur">
+        <div class="flex items-center justify-between gap-4">
+          <span class="font-mono font-bold text-emerald-400" id="ttId">Node #</span>
+          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300" id="ttRole">Interior</span>
+        </div>
+        <div class="text-slate-400 font-mono text-[11px] mt-1" id="ttCoords">Grid: (0, 0)</div>
+        <div class="text-slate-300 font-mono text-[11px] mt-0.5" id="ttNeighbors">Neighbors: ...</div>
+      </div>
+
+      <!-- Status Toast -->
+      <div id="statusToast" class="hidden absolute bottom-4 right-4 bg-slate-900/95 border border-emerald-500/40 text-emerald-300 text-xs font-mono px-3.5 py-2 rounded-lg shadow-lg"></div>
+    </main>
+
+    <!-- Right Inspector Sidebar -->
+    <aside class="w-80 border-l border-slate-800/90 bg-slate-900/95 flex flex-col shrink-0 z-10 overflow-y-auto">
+      <div class="p-4 border-b border-slate-800">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Node Inspector</h2>
+          <button id="btnClearSelection" onclick="clearSelection()" class="hidden text-[11px] text-slate-400 hover:text-slate-200 underline">Clear</button>
+        </div>
+
+        <div id="inspectorEmpty" class="mt-3 text-xs text-slate-400 leading-relaxed">
+          Click any node on the canvas or search an ID above to inspect its grid coordinates, neighbors, and shortest-path distances.
+        </div>
+
+        <div id="inspectorContent" class="hidden mt-3 space-y-3">
+          <div class="flex items-baseline justify-between bg-slate-950/80 p-3 rounded-xl border border-slate-800">
+            <div>
+              <div class="text-[11px] text-slate-400">Selected Light ID</div>
+              <div id="inspNodeId" class="text-2xl font-mono font-bold text-white mt-0.5">—</div>
+            </div>
+            <span id="inspBadge" class="text-xs font-mono px-2.5 py-1 rounded-md bg-slate-800 text-slate-200 border border-slate-700">—</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-slate-950/60 p-2.5 rounded-lg border border-slate-800/80">
+              <div class="text-[10px] uppercase text-slate-500 font-semibold">Lattice (row, col)</div>
+              <div id="inspGridPos" class="font-mono text-sm text-emerald-400 font-semibold mt-0.5">—</div>
+            </div>
+            <div class="bg-slate-950/60 p-2.5 rounded-lg border border-slate-800/80">
+              <div class="text-[10px] uppercase text-slate-500 font-semibold">Degree</div>
+              <div id="inspDegree" class="font-mono text-sm text-slate-200 font-semibold mt-0.5">—</div>
+            </div>
+          </div>
+
+          <!-- Neighbors -->
+          <div>
+            <div class="text-[11px] font-semibold text-slate-400 mb-1.5">Connected Neighbors (click to jump)</div>
+            <div id="inspNeighborsList" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <!-- Shortest Path Distances to Landmarks -->
+          <div class="pt-2 border-t border-slate-800/80">
+            <div class="text-[11px] font-semibold text-slate-400 mb-1.5">BFS Distance & Path Highlight</div>
+            <div id="inspLandmarkDistances" class="space-y-1.5 text-xs font-mono"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Graph Statistics & Grid Orientation Info -->
+      <div class="p-4 space-y-3 text-xs">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Graph Topology</h3>
+        <div class="space-y-1.5 font-mono text-[11px] bg-slate-950/60 p-3 rounded-xl border border-slate-800/80">
+          <div class="flex justify-between"><span class="text-slate-400">Nodes:</span><span id="statNodes" class="text-slate-100">0</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Undirected Edges:</span><span id="statEdges" class="text-slate-100">0</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Grid Dimensions:</span><span id="statDims" class="text-emerald-400">—</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Corners (deg 2):</span><span id="statCorners" class="text-cyan-400">—</span></div>
+        </div>
+
+        <!-- Landmarks Quick Table -->
+        <div>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Key Anchors in Lattice</h3>
+          <div id="landmarkTable" class="space-y-1.5 text-[11px] font-mono"></div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+          <strong class="text-slate-300">Tip for Part 2:</strong> Use <span class="font-mono text-slate-200">Flip X / Flip Y / Rot 90°</span> to orient the reconstructed grid so anchors <span class="text-amber-300 font-mono">1, 2, 3</span> match your puzzle's <span class="font-mono">(x, y)</span> directions.
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Paste / Load Input Modal -->
+  <div id="inputModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-semibold text-white">Load Adjacency List Input</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Paste lines formatted like <code class="font-mono text-emerald-400">380-1045,759</code> or drop a <code class="font-mono text-slate-300">.txt</code> file.</p>
+        </div>
+        <button onclick="closeInputModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">✕</button>
+      </div>
+
+      <div class="p-5 flex-1 flex flex-col gap-3 min-h-0">
+        <div class="flex items-center justify-between gap-2">
+          <label class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer transition">
+            <span>Choose .txt File...</span>
+            <input id="fileInput" type="file" accept=".txt,.in,.dat,text/plain" class="hidden" onchange="handleFileUpload(event)" />
+          </label>
+          <div class="flex items-center gap-2">
+            <button onclick="loadSynthetic41x41Demo()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-emerald-300 border border-slate-700 transition">
+              Load 41×41 Demo Grid
+            </button>
+            <button onclick="document.getElementById('rawInputArea').value = ''" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 transition">
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <textarea
+          id="rawInputArea"
+          spellcheck="false"
+          placeholder="Paste your 1,681 lines here...&#10;380-1045,759&#10;786-1667,724&#10;..."
+          class="w-full h-72 bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:outline-none rounded-xl p-3 font-mono text-xs text-slate-200 resize-none"
+        ></textarea>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-800 flex items-center justify-end gap-2 bg-slate-900/90 rounded-b-2xl">
+        <button onclick="closeInputModal()" class="px-4 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">Cancel</button>
+        <button onclick="applyRawInput()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow transition">
+          Parse & Render Graph
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. STATE & CONSTANTS
+    // =========================================================================
+    const LANDMARKS = new Set([1, 2, 3, 2026]);
+
+    let graph = new Map();          // Map<number, Set<number>>
+    let nodes = [];                 // Array<number>
+    let edges = [];                 // Array<[number, number]>
+    let gridCoords = new Map();     // Map<number, { r: number, c: number }>
+    let gridBounds = null;          // { rows: number, cols: number, isCompleteGrid: boolean }
+    let forcePos = new Map();       // Map<number, { x: number, y: number, vx: number, vy: number }>
+    let layoutMode = 'grid';        // 'grid' | 'force'
+    let labelMode = 'auto';         // 'auto' | 'all' | 'landmarks'
+
+    // Camera transform (screen = world * scale + offset)
+    let camera = { x: 0, y: 0, scale: 1 };
+    let isDragging = false;
+    let dragStart = { x: 0, y: 0 };
+    let dragMoved = false;
+
+    // Interaction state
+    let hoveredNode = null;
+    let selectedNode = null;
+    let highlightedPath = [];       // Array<number>
+    let forceAnimationId = null;
+
+    const canvas = document.getElementById('graphCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // =========================================================================
+    // 2. SAMPLE INPUT (Built-in 9x9 + 41x41 generator so it works out of box)
+    // =========================================================================
+    function generateGridInput(size, seedOffset = 1) {
+      // Generates a valid size x size lattice containing IDs 1, 2, 3, and 2026
+      const total = size * size;
+      const ids = Array.from({ length: total }, (_, i) => i + 1);
+      // Ensure 2026 is present if total < 2026
+      if (total < 2026) {
+        ids[Math.floor(total * 0.68)] = 2026;
+      }
+      // Deterministic shuffle so node IDs look like real puzzle input
+      let seed = 202606 + seedOffset;
+      for (let i = ids.length - 1; i > 0; i--) {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        const j = seed % (i + 1);
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+      }
+
+      const lines = [];
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const u = ids[r * size + c];
+          const nbrs = [];
+          if (r > 0) nbrs.push(ids[(r - 1) * size + c]);
+          if (r + 1 < size) nbrs.push(ids[(r + 1) * size + c]);
+          if (c > 0) nbrs.push(ids[r * size + (c - 1)]);
+          if (c + 1 < size) nbrs.push(ids[r * size + (c + 1)]);
+          lines.push(`${u}-${nbrs.join(',')}`);
+        }
+      }
+      return lines.join('\n');
+    }
+
+    // =========================================================================
+    // 3. PARSING & 2D SQUARE LATTICE RECONSTRUCTION
+    // =========================================================================
+    function parseAdjacencyList(rawText) {
+      const adj = new Map();
+      const ensureNode = (id) => {
+        if (!adj.has(id)) adj.set(id, new Set());
+      };
+
+      const lines = rawText.split(/\r?\n/);
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line || !line.includes('-')) continue;
+        const dashIdx = line.indexOf('-');
+        const from = Number(line.slice(0, dashIdx).trim());
+        if (Number.isNaN(from)) continue;
+        ensureNode(from);
+
+        const rightPart = line.slice(dashIdx + 1).trim();
+        if (!rightPart) continue;
+        const parts = rightPart.split(',');
+        for (const p of parts) {
+          const trimmed = p.trim();
+          if (!trimmed) continue;
+          const to = Number(trimmed);
+          if (Number.isNaN(to) || to === from) continue;
+          ensureNode(to);
+          adj.get(from).add(to);
+          adj.get(to).add(from);
+        }
+      }
+      return adj;
+    }
+
+    function reconstructSquareLattice(adj) {
+      const coords = new Map();
+      const allNodes = Array.from(adj.keys());
+      if (allNodes.length === 0) {
+        return { coords, rows: 0, cols: 0, isCompleteGrid: false };
+      }
+
+      // Find degree-2 corner nodes
+      const corners = allNodes.filter((id) => adj.get(id).size === 2);
+      if (corners.length < 4) {
+        return fallbackBfsLayout(adj);
+      }
+
+      // Pick lowest-ID corner as (0, 0) for deterministic reconstruction
+      corners.sort((a, b) => a - b);
+      const startCorner = corners[0];
+      const startNeighbors = Array.from(adj.get(startCorner)).sort((a, b) => a - b);
+
+      const used = new Set([startCorner]);
+      const grid = [[startCorner]];
+      coords.set(startCorner, { r: 0, c: 0 });
+
+      // Walk top border row (r = 0) starting toward startNeighbors[0]
+      let prev = startCorner;
+      let curr = startNeighbors[0];
+      while (curr !== undefined) {
+        grid[0].push(curr);
+        coords.set(curr, { r: 0, c: grid[0].length - 1 });
+        used.add(curr);
+
+        const deg = adj.get(curr).size;
+        if (deg === 2) {
+          // Reached top-right corner
+          break;
+        }
+        // Next border node along top edge has degree 2 or 3 and isn't already used
+        const nextBorder = Array.from(adj.get(curr)).find(
+          (n) => !used.has(n) && (adj.get(n).size === 2 || adj.get(n).size === 3)
+        );
+        prev = curr;
+        curr = nextBorder;
+      }
+
+      const cols = grid[0].length;
+      if (cols < 2) return fallbackBfsLayout(adj);
+
+      // Reconstruct subsequent rows downward
+      let r = 1;
+      while (used.size < allNodes.length) {
+        const aboveFirst = grid[r - 1][0];
+        const firstInRow = Array.from(adj.get(aboveFirst)).find((n) => !used.has(n));
+        if (firstInRow === undefined) break;
+
+        const rowArr = [firstInRow];
+        coords.set(firstInRow, { r, c: 0 });
+        used.add(firstInRow);
+
+        let rowValid = true;
+        for (let c = 1; c < cols; c++) {
+          const above = grid[r - 1][c];
+          const left = rowArr[c - 1];
+          const aboveNbrs = adj.get(above);
+          const leftNbrs = adj.get(left);
+
+          // The cell (r, c) must be adjacent to both (r-1, c) and (r, c-1)
+          const candidate = Array.from(aboveNbrs).find(
+            (n) => !used.has(n) && leftNbrs.has(n)
+          );
+          if (candidate === undefined) {
+            rowValid = false;
+            break;
+          }
+          rowArr.push(candidate);
+          coords.set(candidate, { r, c });
+          used.add(candidate);
+        }
+
+        if (!rowValid) break;
+        grid.push(rowArr);
+        r++;
+      }
+
+      const isCompleteGrid = used.size === allNodes.length && grid.length >= 2;
+      if (!isCompleteGrid) {
+        return fallbackBfsLayout(adj);
+      }
+
+      return { coords, rows: grid.length, cols, isCompleteGrid: true };
+    }
+
+    function fallbackBfsLayout(adj) {
+      // Fallback if input is not a clean rectangular grid
+      const coords = new Map();
+      const allNodes = Array.from(adj.keys()).sort((a, b) => a - b);
+      const side = Math.ceil(Math.sqrt(allNodes.length));
+      allNodes.forEach((id, idx) => {
+        coords.set(id, { r: Math.floor(idx / side), c: idx % side });
+      });
+      return { coords, rows: side, cols: side, isCompleteGrid: false };
+    }
+
+    // =========================================================================
+    // 4. GRID ORIENTATION TRANSFORMS (Flip X / Flip Y / Rotate 90° CW)
+    // =========================================================================
+    function flipGrid(axis) {
+      if (!gridBounds || gridCoords.size === 0) return;
+      const { rows, cols } = gridBounds;
+      for (const [id, pos] of gridCoords.entries()) {
+        if (axis === 'x') {
+          pos.c = cols - 1 - pos.c;
+        } else {
+          pos.r = rows - 1 - pos.r;
+        }
+      }
+      updateInspector();
+      updateLandmarkTable();
+      draw();
+      showToast(`Mirrored grid along ${axis.toUpperCase()}-axis`);
+    }
+
+    function rotateGridCW() {
+      if (!gridBounds || gridCoords.size === 0) return;
+      const { rows, cols } = gridBounds;
+      for (const [id, pos] of gridCoords.entries()) {
+        const oldR = pos.r;
+        const oldC = pos.c;
+        pos.r = oldC;
+        pos.c = rows - 1 - oldR;
+      }
+      gridBounds.rows = cols;
+      gridBounds.cols = rows;
+      fitToScreen();
+      updateInspector();
+      updateLandmarkTable();
+      showToast('Rotated grid 90° clockwise');
+    }
+
+    // =========================================================================
+    // 5. BFS SHORTEST PATH & FORCE SIMULATION
+    // =========================================================================
+    function computeShortestPath(startId, targetId) {
+      if (!graph.has(startId) || !graph.has(targetId)) return null;
+      if (startId === targetId) return [startId];
+      const queue = [startId];
+      const parent = new Map([[startId, null]]);
+      let head = 0;
+      while (head < queue.length) {
+        const curr = queue[head++];
+        for (const nbr of graph.get(curr)) {
+          if (!parent.has(nbr)) {
+            parent.set(nbr, curr);
+            if (nbr === targetId) {
+              const path = [];
+              let p = targetId;
+              while (p !== null) {
+                path.push(p);
+                p = parent.get(p);
+              }
+              return path.reverse();
+            }
+            queue.push(nbr);
+          }
+        }
+      }
+      return null;
+    }
+
+    function initForcePositions() {
+      forcePos.clear();
+      const spacing = 36;
+      for (const id of nodes) {
+        const gc = gridCoords.get(id) || { r: 0, c: 0 };
+        forcePos.set(id, {
+          x: gc.c * spacing + (Math.random() - 0.5) * 8,
+          y: gc.r * spacing + (Math.random() - 0.5) * 8,
+          vx: 0,
+          vy: 0
+        });
+      }
+    }
+
+    function stepForceSimulation() {
+      if (layoutMode !== 'force' || nodes.length === 0) return;
+      // Fast spring + grid-cell repulsion suitable up to ~2,000 nodes
+      const kSpring = 0.06;
+      const targetLen = 34;
+      const damping = 0.82;
+
+      // Edge spring forces
+      for (const [u, v] of edges) {
+        const pu = forcePos.get(u);
+        const pv = forcePos.get(v);
+        const dx = pv.x - pu.x;
+        const dy = pv.y - pu.y;
+        const dist = Math.hypot(dx, dy) || 0.01;
+        const force = (dist - targetLen) * kSpring;
+        const fx = (dx / dist) * force;
+        const fy = (dy / dist) * force;
+        pu.vx += fx;
+        pu.vy += fy;
+        pv.vx -= fx;
+        pv.vy -= fy;
+      }
+
+      // Spatial hash grid for local repulsion
+      const cellSize = 60;
+      const buckets = new Map();
+      for (const id of nodes) {
+        const p = forcePos.get(id);
+        const gx = Math.floor(p.x / cellSize);
+        const gy = Math.floor(p.y / cellSize);
+        const key = `${gx},${gy}`;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(id);
+      }
+
+      for (const id of nodes) {
+        const p = forcePos.get(id);
+        const gx = Math.floor(p.x / cellSize);
+        const gy = Math.floor(p.y / cellSize);
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let oy = -1; oy <= 1; oy++) {
+            const list = buckets.get(`${gx + ox},${gy + oy}`);
+            if (!list) continue;
+            for (const otherId of list) {
+              if (otherId <= id) continue;
+              const q = forcePos.get(otherId);
+              const dx = q.x - p.x;
+              const dy = q.y - p.y;
+              const d2 = dx * dx + dy * dy;
+              if (d2 > 0.1 && d2 < cellSize * cellSize) {
+                const dist = Math.sqrt(d2);
+                const rep = 140 / d2;
+                const fx = (dx / dist) * rep;
+                const fy = (dy / dist) * rep;
+                p.vx -= fx;
+                p.vy -= fy;
+                q.vx += fx;
+                q.vy += fy;
+              }
+            }
+          }
+        }
+      }
+
+      for (const id of nodes) {
+        const p = forcePos.get(id);
+        p.vx *= damping;
+        p.vy *= damping;
+        p.x += p.vx;
+        p.y += p.vy;
+      }
+    }
+
+    // =========================================================================
+    // 6. WORLD COORDINATES & CAMERA HELPERS
+    // =========================================================================
+    const GRID_SPACING = 36;
+
+    function getNodeWorldPos(id) {
+      if (layoutMode === 'force' && forcePos.has(id)) {
+        return forcePos.get(id);
+      }
+      const gc = gridCoords.get(id) || { r: 0, c: 0 };
+      return { x: gc.c * GRID_SPACING, y: gc.r * GRID_SPACING };
+    }
+
+    function worldToScreen(wx, wy) {
+      return {
+        x: wx * camera.scale + camera.x,
+        y: wy * camera.scale + camera.y
+      };
+    }
+
+    function screenToWorld(sx, sy) {
+      return {
+        x: (sx - camera.x) / camera.scale,
+        y: (sy - camera.y) / camera.scale
+      };
+    }
+
+    function fitToScreen() {
+      if (nodes.length === 0) return;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const id of nodes) {
+        const p = getNodeWorldPos(id);
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const pad = 70;
+      const worldW = Math.max(maxX - minX, GRID_SPACING);
+      const worldH = Math.max(maxY - minY, GRID_SPACING);
+
+      const scaleX = (rect.width - pad * 2) / worldW;
+      const scaleY = (rect.height - pad * 2) / worldH;
+      camera.scale = Math.max(0.15, Math.min(3.5, Math.min(scaleX, scaleY)));
+
+      const centerX = (minX + maxX) / 2;
+      const centerY = (minY + maxY) / 2;
+      camera.x = rect.width / 2 - centerX * camera.scale;
+      camera.y = rect.height / 2 - centerY * camera.scale;
+      draw();
+    }
+
+    function zoomBy(factor, pivotX = null, pivotY = null) {
+      const rect = canvas.getBoundingClientRect();
+      const px = pivotX ?? rect.width / 2;
+      const py = pivotY ?? rect.height / 2;
+      const before = screenToWorld(px, py);
+      camera.scale = Math.max(0.12, Math.min(8, camera.scale * factor));
+      camera.x = px - before.x * camera.scale;
+      camera.y = py - before.y * camera.scale;
+      draw();
+    }
+
+    function jumpToNode(id) {
+      if (!graph.has(id)) {
+        showToast(`Node ${id} not found in current graph`);
+        return;
+      }
+      selectNode(id);
+      const p = getNodeWorldPos(id);
+      const rect = canvas.getBoundingClientRect();
+      camera.scale = Math.max(camera.scale, 1.35);
+      camera.x = rect.width / 2 - p.x * camera.scale;
+      camera.y = rect.height / 2 - p.y * camera.scale;
+      draw();
+    }
+
+    // =========================================================================
+    // 7. CANVAS RENDERING (High-DPI, 60fps)
+    // =========================================================================
+    function resizeCanvas() {
+      const container = document.getElementById('canvasContainer');
+      const dpr = window.devicePixelRatio || 1;
+      const rect = container.getBoundingClientRect();
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    }
+
+    function draw() {
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle background grid pattern
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(0, 0, w, h);
+
+      if (nodes.length === 0) return;
+
+      const selectedNeighbors = selectedNode !== null ? graph.get(selectedNode) : null;
+      const pathSet = new Set(highlightedPath);
+      const pathEdgeSet = new Set();
+      for (let i = 0; i + 1 < highlightedPath.length; i++) {
+        const a = highlightedPath[i];
+        const b = highlightedPath[i + 1];
+        pathEdgeSet.add(a < b ? `${a}-${b}` : `${b}-${a}`);
+      }
+
+      // 1. Draw Edges
+      ctx.lineWidth = Math.max(0.75, Math.min(1.6, camera.scale * 0.9));
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.35)';
+      ctx.beginPath();
+      for (const [u, v] of edges) {
+        const pu = getNodeWorldPos(u);
+        const pv = getNodeWorldPos(v);
+        const su = worldToScreen(pu.x, pu.y);
+        const sv = worldToScreen(pv.x, pv.y);
+        // Viewport culling
+        if (
+          (su.x < -40 && sv.x < -40) ||
+          (su.x > w + 40 && sv.x > w + 40) ||
+          (su.y < -40 && sv.y < -40) ||
+          (su.y > h + 40 && sv.y > h + 40)
+        ) {
+          continue;
+        }
+        ctx.moveTo(su.x, su.y);
+        ctx.lineTo(sv.x, sv.y);
+      }
+      ctx.stroke();
+
+      // Highlight edges incident to selectedNode
+      if (selectedNode !== null && selectedNeighbors) {
+        const pSel = getNodeWorldPos(selectedNode);
+        const sSel = worldToScreen(pSel.x, pSel.y);
+        ctx.lineWidth = Math.max(2, camera.scale * 1.6);
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
+        ctx.beginPath();
+        for (const nbr of selectedNeighbors) {
+          const pNbr = getNodeWorldPos(nbr);
+          const sNbr = worldToScreen(pNbr.x, pNbr.y);
+          ctx.moveTo(sSel.x, sSel.y);
+          ctx.lineTo(sNbr.x, sNbr.y);
+        }
+        ctx.stroke();
+      }
+
+      // Highlight shortest path edges if active
+      if (highlightedPath.length > 1) {
+        ctx.lineWidth = Math.max(2.5, camera.scale * 2.2);
+        ctx.strokeStyle = '#34d399';
+        ctx.beginPath();
+        for (let i = 0; i + 1 < highlightedPath.length; i++) {
+          const p1 = getNodeWorldPos(highlightedPath[i]);
+          const p2 = getNodeWorldPos(highlightedPath[i + 1]);
+          const s1 = worldToScreen(p1.x, p1.y);
+          const s2 = worldToScreen(p2.x, p2.y);
+          ctx.moveTo(s1.x, s1.y);
+          ctx.lineTo(s2.x, s2.y);
+        }
+        ctx.stroke();
+      }
+
+      // 2. Draw Nodes
+      const baseRadius = Math.max(2.4, Math.min(9.5, camera.scale * 4.4));
+      const showAllLabels = labelMode === 'all' || (labelMode === 'auto' && camera.scale >= 1.12);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (const id of nodes) {
+        const p = getNodeWorldPos(id);
+        const s = worldToScreen(p.x, p.y);
+        if (s.x < -30 || s.x > w + 30 || s.y < -30 || s.y > h + 30) continue;
+
+        const deg = graph.get(id).size;
+        const isLandmark = LANDMARKS.has(id);
+        const isSelected = id === selectedNode;
+        const isHovered = id === hoveredNode;
+        const isNeighbor = selectedNeighbors && selectedNeighbors.has(id);
+        const isOnPath = pathSet.has(id);
+
+        let radius = baseRadius;
+        let fill = '#64748b'; // interior deg 4
+
+        if (deg === 2) fill = '#22d3ee';       // corner cyan
+        else if (deg === 3) fill = '#818cf8';  // border indigo
+
+        if (id === 2026) {
+          fill = '#f43f5e';
+          radius = Math.max(baseRadius * 1.45, 5.5);
+        } else if (id === 1 || id === 2 || id === 3) {
+          fill = '#fbbf24';
+          radius = Math.max(baseRadius * 1.35, 5);
+        }
+
+        if (isOnPath || isNeighbor) {
+          fill = '#34d399';
+          radius = Math.max(radius, baseRadius * 1.2);
+        }
+        if (isSelected || isHovered) {
+          fill = '#10b981';
+          radius = Math.max(radius * 1.35, 6.5);
+        }
+
+        // Glow ring for special/selected nodes
+        if (isLandmark || isSelected || isHovered) {
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, radius + 3.5, 0, Math.PI * 2);
+          ctx.fillStyle =
+            id === 2026
+              ? 'rgba(244, 63, 94, 0.25)'
+              : isSelected || isHovered
+              ? 'rgba(16, 185, 129, 0.32)'
+              : 'rgba(251, 191, 36, 0.24)';
+          ctx.fill();
+        }
+
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+
+        if (isSelected || isHovered || isLandmark) {
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = '#090d16';
+          ctx.stroke();
+        }
+
+        // Labels
+        const shouldLabel =
+          showAllLabels ||
+          (labelMode !== 'none' && (isLandmark || isSelected || isHovered || isNeighbor || isOnPath));
+
+        if (shouldLabel) {
+          const fontSize = isLandmark || isSelected ? 11 : 9.5;
+          ctx.font = `${isLandmark || isSelected ? '700' : '500'} ${fontSize}px "JetBrains Mono", monospace`;
+          const labelY = s.y - radius - 7;
+          const text = String(id);
+          const tw = ctx.measureText(text).width;
+
+          ctx.fillStyle = 'rgba(9, 13, 22, 0.82)';
+          ctx.fillRect(s.x - tw / 2 - 3, labelY - 6, tw + 6, 12);
+
+          ctx.fillStyle =
+            id === 2026
+              ? '#fda4af'
+              : isLandmark
+              ? '#fde68a'
+              : isSelected || isHovered
+              ? '#6ee7b7'
+              : '#cbd5e1';
+          ctx.fillText(text, s.x, labelY);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 8. UI UPDATES & INSPECTOR
+    // =========================================================================
+    function getNodeRole(deg) {
+      if (deg === 2) return 'Corner (deg 2)';
+      if (deg === 3) return 'Border (deg 3)';
+      if (deg === 4) return 'Interior (deg 4)';
+      return `Node (deg ${deg})`;
+    }
+
+    function selectNode(id) {
+      selectedNode = id;
+      highlightedPath = [];
+      document.getElementById('btnClearSelection').classList.remove('hidden');
+      updateInspector();
+      draw();
+    }
+
+    function clearSelection() {
+      selectedNode = null;
+      highlightedPath = [];
+      document.getElementById('btnClearSelection').classList.add('hidden');
+      document.getElementById('inspectorEmpty').classList.remove('hidden');
+      document.getElementById('inspectorContent').classList.add('hidden');
+      draw();
+    }
+
+    function highlightPathTo(targetId) {
+      if (selectedNode === null) return;
+      const path = computeShortestPath(selectedNode, targetId);
+      if (path) {
+        highlightedPath = path;
+        showToast(`Path ${selectedNode} → ${targetId}: ${path.length - 1} steps`);
+        draw();
+      }
+    }
+
+    function updateInspector() {
+      if (selectedNode === null || !graph.has(selectedNode)) return;
+      document.getElementById('inspectorEmpty').classList.add('hidden');
+      document.getElementById('inspectorContent').classList.remove('hidden');
+
+      const deg = graph.get(selectedNode).size;
+      const pos = gridCoords.get(selectedNode);
+
+      document.getElementById('inspNodeId').textContent = `#${selectedNode}`;
+      document.getElementById('inspBadge').textContent = getNodeRole(deg);
+      document.getElementById('inspGridPos').textContent = pos ? `(${pos.r}, ${pos.c})` : 'N/A';
+      document.getElementById('inspDegree').textContent = `${deg} connections`;
+
+      // Neighbors list
+      const nbrContainer = document.getElementById('inspNeighborsList');
+      nbrContainer.innerHTML = '';
+      const nbrs = Array.from(graph.get(selectedNode)).sort((a, b) => a - b);
+      for (const n of nbrs) {
+        const btn = document.createElement('button');
+        btn.className =
+          'px-2 py-1 rounded bg-slate-800 hover:bg-emerald-600/30 border border-slate-700 hover:border-emerald-500/50 text-xs font-mono text-slate-200 transition';
+        btn.textContent = n;
+        btn.onclick = () => jumpToNode(n);
+        nbrContainer.appendChild(btn);
+      }
+
+      // Landmark distances
+      const distContainer = document.getElementById('inspLandmarkDistances');
+      distContainer.innerHTML = '';
+      for (const lm of [1, 2, 3, 2026]) {
+        if (!graph.has(lm)) continue;
+        const path = computeShortestPath(selectedNode, lm);
+        const steps = path ? path.length - 1 : '∞';
+        const row = document.createElement('div');
+        row.className =
+          'flex items-center justify-between bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800/80';
+        row.innerHTML = `
+          <span>To <strong class="${lm === 2026 ? 'text-rose-400' : 'text-amber-300'}">#${lm}</strong>: <span class="text-slate-200">${steps} steps</span></span>
+          <button onclick="highlightPathTo(${lm})" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-emerald-600/30 text-emerald-300 border border-slate-700 transition">Show Path</button>
+        `;
+        distContainer.appendChild(row);
+      }
+    }
+
+    function updateLandmarkTable() {
+      const container = document.getElementById('landmarkTable');
+      container.innerHTML = '';
+      for (const lm of [1, 2, 3, 2026]) {
+        const exists = graph.has(lm);
+        const pos = gridCoords.get(lm);
+        const row = document.createElement('div');
+        row.className =
+          'flex items-center justify-between bg-slate-950/60 px-2.5 py-1.5 rounded-lg border border-slate-800/80 cursor-pointer hover:border-slate-700 transition';
+        row.onclick = () => exists && jumpToNode(lm);
+        row.innerHTML = `
+          <span class="${lm === 2026 ? 'text-rose-400 font-bold' : 'text-amber-300 font-semibold'}">Light #${lm}</span>
+          <span class="text-slate-300">${exists && pos ? `(${pos.r}, ${pos.c})` : 'Not in input'}</span>
+        `;
+        container.appendChild(row);
+      }
+    }
+
+    function updateStats() {
+      const cornerCount = nodes.filter((id) => graph.get(id).size === 2).length;
+      document.getElementById('statNodes').textContent = nodes.length.toLocaleString();
+      document.getElementById('statEdges').textContent = edges.length.toLocaleString();
+      document.getElementById('statCorners').textContent = cornerCount;
+      document.getElementById('statDims').textContent =
+        gridBounds && gridBounds.isCompleteGrid
+          ? `${gridBounds.rows} × ${gridBounds.cols} lattice`
+          : 'General Graph';
+
+      document.getElementById('graphSummaryBadge').textContent =
+        `${nodes.length.toLocaleString()} nodes · ${edges.length.toLocaleString()} edges` +
+        (gridBounds && gridBounds.isCompleteGrid ? ` · ${gridBounds.rows}×${gridBounds.cols} grid` : '');
+    }
+
+    function loadGraphFromText(rawText) {
+      graph = parseAdjacencyList(rawText);
+      nodes = Array.from(graph.keys()).sort((a, b) => a - b);
+
+      edges = [];
+      for (const [u, nbrs] of graph.entries()) {
+        for (const v of nbrs) {
+          if (u < v) edges.push([u, v]);
+        }
+      }
+
+      const lattice = reconstructSquareLattice(graph);
+      gridCoords = lattice.coords;
+      gridBounds = {
+        rows: lattice.rows,
+        cols: lattice.cols,
+        isCompleteGrid: lattice.isCompleteGrid
+      };
+
+      initForcePositions();
+      selectedNode = null;
+      highlightedPath = [];
+      document.getElementById('btnClearSelection').classList.add('hidden');
+      document.getElementById('inspectorEmpty').classList.remove('hidden');
+      document.getElementById('inspectorContent').classList.add('hidden');
+
+      updateStats();
+      updateLandmarkTable();
+      fitToScreen();
+    }
+
+    // =========================================================================
+    // 9. CONTROLS, MODAL & POINTER INTERACTIONS
+    // =========================================================================
+    function setLayoutMode(mode) {
+      layoutMode = mode;
+      const btnGrid = document.getElementById('btnGridLayout');
+      const btnForce = document.getElementById('btnForceLayout');
+
+      if (mode === 'grid') {
+        btnGrid.className = 'px-2.5 py-1 rounded-md font-medium transition bg-emerald-600 text-white';
+        btnForce.className = 'px-2.5 py-1 rounded-md font-medium transition text-slate-400 hover:text-slate-200';
+        if (forceAnimationId) {
+          cancelAnimationFrame(forceAnimationId);
+          forceAnimationId = null;
+        }
+        fitToScreen();
+      } else {
+        btnForce.className = 'px-2.5 py-1 rounded-md font-medium transition bg-emerald-600 text-white';
+        btnGrid.className = 'px-2.5 py-1 rounded-md font-medium transition text-slate-400 hover:text-slate-200';
+        initForcePositions();
+        let ticks = 0;
+        const loop = () => {
+          if (layoutMode !== 'force') return;
+          if (ticks < 220) {
+            stepForceSimulation();
+            ticks++;
+            draw();
+            forceAnimationId = requestAnimationFrame(loop);
+          }
+        };
+        forceAnimationId = requestAnimationFrame(loop);
+      }
+    }
+
+    function toggleLabelsMode() {
+      const order = ['auto', 'all', 'landmarks'];
+      const next = order[(order.indexOf(labelMode) + 1) % order.length];
+      labelMode = next;
+      const names = { auto: 'Auto', all: 'All', landmarks: 'Key' };
+      document.getElementById('labelModeText').textContent = names[next];
+      draw();
+    }
+
+    function openInputModal() {
+      document.getElementById('inputModal').classList.remove('hidden');
+      document.getElementById('rawInputArea').focus();
+    }
+
+    function closeInputModal() {
+      document.getElementById('inputModal').classList.add('hidden');
+    }
+
+    function applyRawInput() {
+      const text = document.getElementById('rawInputArea').value;
+      if (!text.trim()) {
+        showToast('Please paste adjacency list lines first');
+        return;
+      }
+      loadGraphFromText(text);
+      closeInputModal();
+      showToast(`Loaded ${nodes.length.toLocaleString()} nodes`);
+    }
+
+    function loadSynthetic41x41Demo() {
+      const demo = generateGridInput(41, 1);
+      document.getElementById('rawInputArea').value = demo;
+      loadGraphFromText(demo);
+      closeInputModal();
+      showToast('Loaded 41×41 (1,681 nodes) demo grid');
+    }
+
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('rawInputArea').value = e.target.result;
+      };
+      reader.readAsText(file);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('statusToast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function findNodeAtScreen(sx, sy) {
+      const hitRadius = Math.max(9, camera.scale * 7);
+      let bestId = null;
+      let bestDist = hitRadius;
+      for (const id of nodes) {
+        const p = getNodeWorldPos(id);
+        const s = worldToScreen(p.x, p.y);
+        const d = Math.hypot(s.x - sx, s.y - sy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestId = id;
+        }
+      }
+      return bestId;
+    }
+
+    // Mouse / Pointer events on Canvas
+    canvas.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      dragMoved = false;
+      dragStart = { x: e.clientX - camera.x, y: e.clientY - camera.y };
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+
+      if (isDragging) {
+        dragMoved = true;
+        camera.x = e.clientX - dragStart.x;
+        camera.y = e.clientY - dragStart.y;
+        document.getElementById('hoverTooltip').classList.add('hidden');
+        draw();
+        return;
+      }
+
+      if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
+        const hit = findNodeAtScreen(sx, sy);
+        if (hit !== hoveredNode) {
+          hoveredNode = hit;
+          draw();
+        }
+        const tt = document.getElementById('hoverTooltip');
+        if (hit !== null) {
+          const deg = graph.get(hit).size;
+          const pos = gridCoords.get(hit);
+          const nbrs = Array.from(graph.get(hit)).sort((a, b) => a - b).join(', ');
+          document.getElementById('ttId').textContent = `Light #${hit}`;
+          document.getElementById('ttRole').textContent = getNodeRole(deg);
+          document.getElementById('ttCoords').textContent = pos ? `Grid: (${pos.r}, ${pos.c})` : 'Graph Node';
+          document.getElementById('ttNeighbors').textContent = `Neighbors: ${nbrs}`;
+          tt.style.left = `${Math.min(window.innerWidth - 220, e.clientX + 14)}px`;
+          tt.style.top = `${Math.min(window.innerHeight - 90, e.clientY + 14)}px`;
+          tt.classList.remove('hidden');
+        } else {
+          tt.classList.add('hidden');
+        }
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (isDragging && !dragMoved) {
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
+          const hit = findNodeAtScreen(sx, sy);
+          if (hit !== null) {
+            selectNode(hit);
+          }
+        }
+      }
+      isDragging = false;
+    });
+
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const factor = e.deltaY < 0 ? 1.14 : 0.88;
+        zoomBy(factor, sx, sy);
+      },
+      { passive: false }
+    );
+
+    // Drag & Drop .txt file directly onto window
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const content = ev.target.result;
+        document.getElementById('rawInputArea').value = content;
+        loadGraphFromText(content);
+        showToast(`Loaded ${file.name} (${nodes.length.toLocaleString()} nodes)`);
+      };
+      reader.readAsText(file);
+    });
+
+    // Search Input & Keyboard Shortcuts
+    const searchInput = document.getElementById('searchInput');
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const val = Number(searchInput.value.trim());
+        if (!Number.isNaN(val)) {
+          jumpToNode(val);
+          searchInput.blur();
+        }
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') {
+        if (e.key === 'Escape') document.activeElement.blur();
+        return;
+      }
+      if (e.key === '/') {
+        e.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+      } else if (e.key.toLowerCase() === 'r') {
+        fitToScreen();
+      } else if (e.key.toLowerCase() === 'l') {
+        toggleLabelsMode();
+      } else if (e.key === '+' || e.key === '=') {
+        zoomBy(1.25);
+      } else if (e.key === '-') {
+        zoomBy(0.8);
+      } else if (e.key === 'Escape') {
+        closeInputModal();
+        clearSelection();
+      }
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // Boot with a 15x15 sample grid so the UI is immediately interactive
+    window.onload = () => {
+      resizeCanvas();
+      const initialSample = generateGridInput(15, 0);
+      document.getElementById('rawInputArea').value = initialSample;
+      loadGraphFromText(initialSample);
+    };
+  </script>
+</body>
+</html>
